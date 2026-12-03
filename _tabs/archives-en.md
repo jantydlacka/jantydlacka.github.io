@@ -3,6 +3,6 @@ layout: archives
 lang: en
 title: Archives
 icon: fas fa-archive
-order: 3
+order: 6
 permalink: /archives/
 ---

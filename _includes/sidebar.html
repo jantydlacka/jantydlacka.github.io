@@ -12,7 +12,7 @@
     </a>
 
     <a class="site-title d-block" href="{{ '/' | relative_url }}">{{ site.title }}</a>
-    <p class="site-subtitle fst-italic mb-0">{{ site.tagline }}</p>
+    <p class="site-subtitle fst-italic mb-0">{% if include.lang == 'en' %}{{ site.tagline_en }}{% else %}{{ site.tagline }}{% endif %}</p>
   </header>
   <!-- .profile-wrapper -->
 

@@ -3,6 +3,6 @@ layout: tags
 lang: en
 title: Tags
 icon: fas fa-tags
-order: 2
+order: 5
 permalink: /tags/
 ---
