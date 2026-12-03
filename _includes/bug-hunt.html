@@ -1,0 +1,261 @@
+<style>
+  .bug {
+    position: absolute;
+    z-index: 20;
+    width: 46px;
+    height: 46px;
+    margin: 0;
+    padding: 8px;
+    border: 0;
+    background: none;
+    cursor: crosshair;
+    touch-action: manipulation;
+  }
+
+  .bug svg { width: 30px; height: 30px; transition: transform 0.2s; }
+  .bug .legs { animation: bug-walk 0.18s steps(2) infinite; transform-origin: 15px 15px; }
+  .bug.is-paused .legs { animation: none; }
+  .bug.is-dead { cursor: default; pointer-events: none; }
+  .bug.is-dead svg { transform: scale(1.25, 0.35) translateY(10px); opacity: 0; transition: transform 0.12s, opacity 0.6s 0.3s; }
+  .bug.is-gone { opacity: 0; transition: opacity 0.4s; }
+
+  @keyframes bug-walk { 50% { transform: scaleY(-1); } }
+
+  .bug-test {
+    position: absolute;
+    z-index: 19;
+    font: 800 15px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: #7ee787;
+    pointer-events: none;
+    animation: bug-test-in 0.3s ease-out;
+  }
+
+  @keyframes bug-test-in { from { transform: translateY(-8px); opacity: 0; } }
+
+  .bug-hud {
+    position: fixed;
+    right: 1rem;
+    bottom: 8rem;
+    z-index: 30;
+    max-width: 22rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid rgba(126, 231, 135, 0.45);
+    border-radius: 8px;
+    background: rgba(13, 17, 23, 0.92);
+    color: #c9d1d9;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    transition: opacity 0.6s, transform 0.6s;
+  }
+
+  .bug-hud.is-idle { opacity: 0; transform: translateY(0.5rem); pointer-events: none; }
+
+  .bug-hud .ok { color: #7ee787; }
+  .bug-hud .bad { color: #f85149; }
+  .bug-hud .note { display: block; margin-top: 0.2rem; opacity: 0.8; }
+</style>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!document.querySelector('.hero')) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    var SURFACES = '.hero, .hero-stat, #post-list .card';
+    var SPEED = 45;
+    var LIFETIME = 30;
+    var FIRST_LIFETIME = 10;
+    var MAX_BUGS = 15;
+    var MY_SCORE = 89.25;
+
+    /* on: the visitor has killed a bug, so the hunt is a game they chose to play.
+       declined: the first bug was left alone, so no more bugs this session. */
+    var state = { killed: 0, escaped: 0, on: false, declined: false };
+    try { state = JSON.parse(sessionStorage.getItem('bug-hunt')) || state; } catch (e) {}
+    if (state.declined && !state.on) return;
+
+    var tests = [];
+    var bug = null;
+    var spawned = 0;
+    var hud = null;
+    var hudTimer = null;
+
+    var save = function () { try { sessionStorage.setItem('bug-hunt', JSON.stringify(state)); } catch (e) {} };
+    var pct = function (v) { return v.toFixed(v % 1 ? 2 : 0) + '%'; };
+
+    var sprite =
+      '<svg viewBox="0 0 30 30" aria-hidden="true">' +
+      '<g class="legs" stroke="#e6edf3" stroke-width="1.6" stroke-linecap="round" fill="none">' +
+      '<path d="M10 11 6 8M10 15H5M10 19l-4 3M20 11l4-3M20 15h5M20 19l4 3"/></g>' +
+      '<path d="M12 7l-2-3M18 7l2-3" stroke="#e6edf3" stroke-width="1.4" stroke-linecap="round"/>' +
+      '<circle cx="15" cy="8.5" r="3" fill="#30363d" stroke="#e6edf3" stroke-width="1.2"/>' +
+      '<ellipse cx="15" cy="16.5" rx="5.5" ry="7" fill="#d29922" stroke="#e6edf3" stroke-width="1.2"/>' +
+      '<path d="M15 10v13" stroke="#30363d" stroke-width="1.2"/>' +
+      '<circle cx="13" cy="14.5" r="1.1" fill="#30363d"/><circle cx="17.2" cy="18.5" r="1.1" fill="#30363d"/>' +
+      '</svg>';
+
+    /* The score is decoration like the bug itself, so screen readers do not get it. */
+    function render(note) {
+      if (!hud) {
+        hud = document.createElement('div');
+        hud.className = 'bug-hud';
+        hud.setAttribute('aria-hidden', 'true');
+        document.body.appendChild(hud);
+      }
+      var total = state.killed + state.escaped;
+      var score = total ? state.killed / total * 100 : 0;
+      var verdict = total >= 5 && score > MY_SCORE
+        ? 'Better than my mutation test (' + pct(MY_SCORE) + ').'
+        : '';
+      hud.innerHTML =
+        '<span class="ok">killed=' + state.killed + '</span> ' +
+        '<span class="' + (state.escaped ? 'bad' : '') + '">escaped=' + state.escaped + '</span> ' +
+        'score=' + pct(score) +
+        (note ? '<span class="note">' + note + '</span>' : '') +
+        (verdict ? '<span class="note ok">' + verdict + '</span>' : '');
+      hud.classList.remove('is-idle');
+      clearTimeout(hudTimer);
+      hudTimer = setTimeout(function () { hud.classList.add('is-idle'); }, 6000);
+    }
+
+    function place(el, surface, x, dy) {
+      var r = surface.getBoundingClientRect();
+      el.style.left = (r.left + window.scrollX + x) + 'px';
+      el.style.top = (r.top + window.scrollY + dy) + 'px';
+    }
+
+    function relayout() {
+      tests.forEach(function (t) { place(t.el, t.surface, t.x - 4, -14); });
+    }
+
+    function visibleSurfaces() {
+      return Array.prototype.filter.call(document.querySelectorAll(SURFACES), function (el) {
+        var r = el.getBoundingClientRect();
+        return r.width > 120 && r.top > 40 && r.top < window.innerHeight - 60;
+      });
+    }
+
+    function testsOn(surface) {
+      return tests.filter(function (t) { return t.surface === surface; });
+    }
+
+    function spawn() {
+      if (bug || spawned >= MAX_BUGS) return;
+      var surfaces = document.hidden ? [] : visibleSurfaces();
+      if (!surfaces.length) return schedule();
+      var surface = surfaces[Math.floor(Math.random() * surfaces.length)];
+      var width = surface.getBoundingClientRect().width;
+      var dir = Math.random() < 0.5 ? 1 : -1;
+
+      var el = document.createElement('button');
+      el.type = 'button';
+      el.className = 'bug';
+      el.tabIndex = -1;
+      el.setAttribute('aria-hidden', 'true');
+      el.innerHTML = sprite;
+      document.body.appendChild(el);
+
+      spawned++;
+      bug = { el: el, surface: surface, x: dir > 0 ? -18 : width - 28, dir: dir, pause: 0, age: 0, last: performance.now() };
+      el.addEventListener('pointerdown', squash);
+      requestAnimationFrame(step);
+    }
+
+    /* bug.x is the left edge of the 46 px hit area; the drawing is the 30 px inside it. */
+    function step(now) {
+      if (!bug || bug.dead) return;
+      var dt = Math.min((now - bug.last) / 1000, 0.1);
+      bug.last = now;
+      bug.age += dt;
+      var width = bug.surface.getBoundingClientRect().width;
+
+      if (bug.pause > 0) {
+        bug.pause -= dt;
+      } else {
+        bug.x += bug.dir * SPEED * dt;
+        if (Math.random() < 0.006) bug.pause = 0.4 + Math.random() * 0.8;
+        if (Math.random() < 0.003) bug.dir *= -1;
+      }
+      bug.el.classList.toggle('is-paused', bug.pause > 0);
+
+      /* A test left behind by an earlier kill does not let a bug past. */
+      var blockers = testsOn(bug.surface);
+      blockers.forEach(function (t) {
+        var ahead = (t.x - bug.x - 23) * bug.dir;
+        if (ahead > 0 && ahead < 18) bug.dir *= -1;
+      });
+
+      bug.el.firstChild.style.transform = 'rotate(' + (bug.dir > 0 ? 90 : -90) + 'deg)';
+      place(bug.el, bug.surface, bug.x, -29);
+      relayout();
+
+      if (bug.x < -38 || bug.x + 8 > width) return escape();
+      /* Age counts frames, not wall time: a bug in a background tab does not age unseen. */
+      if (bug.age > (state.on ? LIFETIME : FIRST_LIFETIME)) {
+        var centre = bug.x + 23;
+        var shut = blockers.some(function (t) { return t.x < centre; }) && blockers.some(function (t) { return t.x > centre; });
+        return shut ? contain() : escape();
+      }
+      requestAnimationFrame(step);
+    }
+
+    function retire(cls, delay) {
+      var el = bug.el;
+      el.classList.add(cls);
+      bug = null;
+      setTimeout(function () { el.remove(); }, delay);
+    }
+
+    function squash(e) {
+      e.preventDefault();
+      if (!bug || bug.dead) return;
+      bug.dead = true;
+      state.killed++;
+      state.on = true;
+      save();
+
+      var mark = document.createElement('span');
+      mark.className = 'bug-test';
+      mark.textContent = '✓';
+      document.body.appendChild(mark);
+      tests.push({ el: mark, surface: bug.surface, x: bug.x + 23 });
+      relayout();
+
+      render('The only good bug is a dead one.<br>With a test on top.');
+      retire('is-dead', 1200);
+      schedule();
+    }
+
+    /* Nobody has played yet: the bug leaves quietly and takes the game with it. */
+    function escape() {
+      retire('is-gone', 500);
+      if (!state.on) {
+        state.declined = true;
+        save();
+        return;
+      }
+      state.escaped++;
+      save();
+      render('A bug escaped to production.');
+      schedule();
+    }
+
+    function contain() {
+      bug.dead = true;
+      retire('is-gone', 500);
+      state.killed++;
+      save();
+      render('Contained by tests.');
+      schedule();
+    }
+
+    function schedule(first) {
+      setTimeout(spawn, first ? 6000 : 9000 + Math.random() * 9000);
+    }
+
+    window.addEventListener('resize', relayout);
+    if (window.ResizeObserver) new ResizeObserver(relayout).observe(document.body);
+
+    if (state.on) render();
+    schedule(true);
+  });
+</script>
