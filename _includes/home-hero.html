@@ -1,0 +1,39 @@
+<section class="hero" aria-label="{% if include.lang == 'en' %}Introduction{% else %}Úvod{% endif %}">
+  <p class="hero-kicker">{% if include.lang == 'en' %}Backend developer, mostly PHP{% else %}Backend vývojář, hlavně PHP{% endif %}</p>
+  {% if include.lang == 'en' %}
+    <h1 class="hero-title">I build backends that <span class="hero-accent">don't fail silently.</span></h1>
+    <p class="hero-lead">
+      Internal systems, APIs and integrations with e-signatures, BankID, payment gateways and Czech
+      government registries. Where it can be measured, I measure it.
+    </p>
+  {% else %}
+    <h1 class="hero-title">Stavím backendy, které <span class="hero-accent">neselžou potichu.</span></h1>
+    <p class="hero-lead">
+      Interní systémy, API a integrace s e-podpisy, BankID, platebními bránami a státními registry.
+      Co jde změřit, to měřím.
+    </p>
+  {% endif %}
+
+  <div class="hero-stats">
+    <a class="hero-stat" href="/projects/">
+      <small class="hero-src">node-shop</small>
+      <b data-count="537">537</b>
+      <span>{% if include.lang == 'en' %}API probes, 0 unexpected differences{% else %}sond API, 0 nečekaných rozdílů{% endif %}</span>
+    </a>
+    <a class="hero-stat" href="/projects/">
+      <small class="hero-src">laravel-shop</small>
+      <b>10 → 1</b>
+      <span>{% if include.lang == 'en' %}concurrent buyers of the last item, 1 order{% else %}souběžných nákupů posledního kusu, 1 objednávka{% endif %}</span>
+    </a>
+    <a class="hero-stat" href="/projects/">
+      <small class="hero-src">node-shop</small>
+      <b data-count="89.25" data-decimals="2">{% if include.lang == 'en' %}89.25{% else %}89,25{% endif %}</b><b class="hero-unit">{% if include.lang != 'en' %}&nbsp;{% endif %}%</b>
+      <span>{% if include.lang == 'en' %}mutation score of the order domain{% else %}mutační skóre domény objednávek{% endif %}</span>
+    </a>
+  </div>
+
+  <div class="hero-actions">
+    <a class="hero-btn hero-btn--primary" href="/projects/">{% if include.lang == 'en' %}Projects{% else %}Projekty{% endif %} →</a>
+    <a class="hero-btn" href="/how-i-work/">{% if include.lang == 'en' %}How I work{% else %}Jak pracuju{% endif %}</a>
+  </div>
+</section>

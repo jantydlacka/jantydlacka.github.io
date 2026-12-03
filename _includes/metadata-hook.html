@@ -1,0 +1,95 @@
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    var cs = document.documentElement.lang === 'cs';
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function onFirstView(el, fn) {
+      if (!('IntersectionObserver' in window)) return fn();
+      var io = new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) { io.disconnect(); fn(); }
+      }, { threshold: 0.6 });
+      io.observe(el);
+    }
+
+    /* Numbers count up the first time they come into view. */
+    document.querySelectorAll('[data-count]').forEach(function (el) {
+      if (calm) return;
+      var target = parseFloat(el.dataset.count);
+      var decimals = parseInt(el.dataset.decimals || '0', 10);
+      var format = function (v) {
+        var s = v.toFixed(decimals);
+        return cs ? s.replace('.', ',') : s;
+      };
+      el.textContent = format(0);
+      onFirstView(el, function () {
+        var start = performance.now();
+        (function tick(now) {
+          var t = Math.min((now - start) / 1100, 1);
+          el.textContent = format(target * (1 - Math.pow(1 - t, 3)));
+          if (t < 1) requestAnimationFrame(tick);
+        })(start);
+      });
+    });
+
+    /* The parity terminal replays: the command is typed, then the probes are counted. */
+    document.querySelectorAll('pre.pf-out').forEach(function (pre) {
+      var original = pre.innerHTML;
+      var lines = original.split('\n');
+      var match = /probes=(\d+)/.exec(original);
+      if (lines.length < 3 || !match) return;
+
+      var command = lines[1].replace(/^.*<\/span>\s*/, '');
+      var total = parseInt(match[1], 10);
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pf-replay';
+      button.setAttribute('aria-label', cs ? 'Spustit znovu' : 'Run again');
+      button.innerHTML = '<span aria-hidden="true">▶ ' + (cs ? 'spustit znovu' : 'run again') + '</span>';
+
+      /* The button sits next to the <pre>: replacing the terminal's content must not take its focus. */
+      var wrap = document.createElement('div');
+      wrap.className = 'pf-term';
+      pre.parentNode.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+      wrap.appendChild(button);
+
+      var render = function (html) { pre.innerHTML = html; };
+      var running = false;
+
+      var play = function () {
+        if (running) return;
+        running = true;
+        pre.setAttribute('aria-busy', 'true');
+        var typed = 0;
+        (function type() {
+          render(lines[0] + '\n<span class="p">$</span> ' + command.slice(0, typed) + '<span class="pf-caret"></span>');
+          if (typed++ < command.length) return setTimeout(type, 45);
+          var start = performance.now();
+          (function count(now) {
+            var t = Math.min((now - start) / 1400, 1);
+            var n = Math.round(total * t);
+            render(lines[0] + '\n' + lines[1] + '\n' +
+              lines[2].replace(/probes=\d+/, 'probes=' + n).replace(/<span class="ok">.*<\/span>/, '') +
+              '<span class="pf-caret"></span>');
+            if (t < 1) return requestAnimationFrame(count);
+            render(original);
+            pre.removeAttribute('aria-busy');
+            running = false;
+          })(start);
+        })();
+      };
+
+      button.addEventListener('click', play);
+      render(original);
+      if (!calm) onFirstView(pre, play);
+    });
+
+    /* A note for whoever opens the developer console. */
+    console.log(
+      '%c' + (cs
+        ? '👋 Koukáte pod kapotu? Zdrojáky všech projektů jsou na https://github.com/jantydlacka'
+        : '👋 Looking under the hood? The source of every project is at https://github.com/jantydlacka'),
+      'font: 600 13px ui-monospace, monospace; color: #7ee787;'
+    );
+  });
+</script>
